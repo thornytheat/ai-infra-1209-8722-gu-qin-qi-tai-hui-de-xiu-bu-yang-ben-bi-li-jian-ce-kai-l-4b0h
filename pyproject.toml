@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guqin-lacquer-ab"
+version = "1.0.0"
+description = "Guqin raw-urushi ash-ground restoration technician orthogonal A/B routing and crack-rate circuit breaker"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

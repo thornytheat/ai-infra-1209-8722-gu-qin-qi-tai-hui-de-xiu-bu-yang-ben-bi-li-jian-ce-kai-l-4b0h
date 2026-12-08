@@ -1,0 +1,25 @@
+services:
+  guqin-lacquer-ab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "21722:8000"
+    environment:
+      GUQIN_HOST: "0.0.0.0"
+      GUQIN_PORT: "8000"
+      GUQIN_DB_PATH: "/tmp/guqin_lacquer_ab/registry.sqlite"
+      GUQIN_CONFIG_DIR: "/app/configs"
+      GUQIN_LEDGER_DIR: "/tmp/guqin_lacquer_ab/ledger"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

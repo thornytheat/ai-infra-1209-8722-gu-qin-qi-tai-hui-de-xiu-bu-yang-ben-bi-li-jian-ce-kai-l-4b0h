@@ -1,0 +1,61 @@
+{
+  "baseline_artisan": {
+    "artisan_id": "TRAD_DEER_ANTLER_BASELINE",
+    "display_name": "师承古法鹿角霜三道灰地技师组",
+    "wood_specialty": ["paulownia", "fir"],
+    "ash_specialty": ["deer_antler", "ceramic"],
+    "target_rh_pct": 72.0,
+    "recommended_coats": 4,
+    "historical_crack_rate": 0.012
+  },
+  "artisans": [
+    {
+      "artisan_id": "ART_SHEN_ANTLER",
+      "display_name": "沈氏粗细阶梯鹿角霜技师",
+      "wood_specialty": ["paulownia"],
+      "ash_specialty": ["deer_antler"],
+      "target_rh_pct": 74.0,
+      "recommended_coats": 5,
+      "historical_crack_rate": 0.014,
+      "base_logit": 4.2
+    },
+    {
+      "artisan_id": "ART_GU_FIR_URUSHI",
+      "display_name": "顾氏古杉薄胎生漆技师",
+      "wood_specialty": ["fir"],
+      "ash_specialty": ["deer_antler"],
+      "target_rh_pct": 70.0,
+      "recommended_coats": 6,
+      "historical_crack_rate": 0.016,
+      "base_logit": 3.8
+    },
+    {
+      "artisan_id": "ART_LU_CERAMIC_SEAL",
+      "display_name": "陆氏瓷粉桐油封底技师",
+      "wood_specialty": ["paulownia", "fir"],
+      "ash_specialty": ["ceramic"],
+      "target_rh_pct": 68.0,
+      "recommended_coats": 4,
+      "historical_crack_rate": 0.021,
+      "base_logit": 3.1
+    },
+    {
+      "artisan_id": "ART_ZHOU_THIN_BUFF",
+      "display_name": "周氏七道水磨退光技师",
+      "wood_specialty": ["paulownia", "fir"],
+      "ash_specialty": ["deer_antler", "ceramic"],
+      "target_rh_pct": 76.0,
+      "recommended_coats": 7,
+      "historical_crack_rate": 0.015,
+      "base_logit": 3.6
+    }
+  ],
+  "ood_thresholds": {
+    "temperature": 1.0,
+    "max_free_energy": -2.0,
+    "min_humidity_rh": 35.0,
+    "max_humidity_rh": 90.0,
+    "min_coats": 1,
+    "max_coats": 16
+  }
+}

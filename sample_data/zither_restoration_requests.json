@@ -1,0 +1,47 @@
+{
+  "workshop": "江南古琴斫琴修补工坊",
+  "requests": [
+    {
+      "zither_id": "QIN-FU-019",
+      "soundboard_wood": "paulownia",
+      "ash_ground": "deer_antler",
+      "curing_humidity_rh": 73.5,
+      "urushi_coats": 5,
+      "routing_key": "qin_fu_019_master_chen",
+      "timestamp_utc": "2026-06-15T08:30:00Z",
+      "candidate_logits": {
+        "ART_SHEN_ANTLER": 5.8,
+        "ART_ZHOU_THIN_BUFF": 2.4,
+        "TRAD_DEER_ANTLER_BASELINE": 1.1
+      }
+    },
+    {
+      "zither_id": "QIN-BAN-042",
+      "soundboard_wood": "fir",
+      "ash_ground": "ceramic",
+      "curing_humidity_rh": 69.0,
+      "urushi_coats": 4,
+      "routing_key": "qin_ban_042_master_lin",
+      "timestamp_utc": "2026-06-15T09:15:00Z",
+      "candidate_logits": {
+        "ART_LU_CERAMIC_SEAL": 4.9,
+        "ART_ZHOU_THIN_BUFF": 2.2,
+        "TRAD_DEER_ANTLER_BASELINE": 0.9
+      }
+    },
+    {
+      "zither_id": "QIN-ZHONG-108",
+      "soundboard_wood": "fir",
+      "ash_ground": "deer_antler",
+      "curing_humidity_rh": 71.0,
+      "urushi_coats": 6,
+      "routing_key": "qin_zhong_108_master_wang",
+      "timestamp_utc": "2026-06-15T10:00:00Z",
+      "candidate_logits": {
+        "ART_GU_FIR_URUSHI": 5.2,
+        "ART_SHEN_ANTLER": 2.1,
+        "TRAD_DEER_ANTLER_BASELINE": 1.3
+      }
+    }
+  ]
+}

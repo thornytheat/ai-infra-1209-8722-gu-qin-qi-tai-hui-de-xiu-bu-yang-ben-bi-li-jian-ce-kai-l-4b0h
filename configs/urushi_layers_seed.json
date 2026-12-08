@@ -1,0 +1,90 @@
+{
+  "suite_id": "guqin_urushi_ortho_v1",
+  "version": 1,
+  "baseline_craft_id": "TRAD_DEER_ANTLER_BASELINE",
+  "bucket_modulus": 1000,
+  "layers": [
+    {
+      "layer_id": "ash_ground_layer",
+      "layer_salt": "salt_guqin_ash_v1",
+      "description": "鹿角霜与瓷粉灰地配比实验层"
+    },
+    {
+      "layer_id": "curing_humidity_layer",
+      "layer_salt": "salt_guqin_rh_v1",
+      "description": "荫房生漆氧化聚合湿度控制层"
+    },
+    {
+      "layer_id": "urushi_coat_layer",
+      "layer_salt": "salt_guqin_coat_v1",
+      "description": "生漆底漆与退光面漆髹涂道数层"
+    }
+  ],
+  "experiments": [
+    {
+      "experiment_id": "exp_antler_graded_sieve",
+      "layer_id": "ash_ground_layer",
+      "mutex_domain": "ash_moisture_mutex",
+      "priority": 90,
+      "bucket_start": 0,
+      "bucket_end": 500,
+      "allowed_woods": ["paulownia", "fir"],
+      "allowed_ash": ["deer_antler"],
+      "arms": {
+        "control": {"ratio": 0.5, "recipe": "uniform_180_mesh_antler"},
+        "treatment_graded": {"ratio": 0.5, "recipe": "graded_80_240_mesh_antler"}
+      }
+    },
+    {
+      "experiment_id": "exp_ceramic_tung_primer",
+      "layer_id": "ash_ground_layer",
+      "mutex_domain": "ceramic_primer_mutex",
+      "priority": 70,
+      "bucket_start": 500,
+      "bucket_end": 900,
+      "allowed_woods": ["paulownia", "fir"],
+      "allowed_ash": ["ceramic"],
+      "arms": {
+        "control": {"ratio": 0.5, "recipe": "raw_urushi_ceramic_1_1"},
+        "treatment_tung": {"ratio": 0.5, "recipe": "tung_oil_primer_ceramic"}
+      }
+    },
+    {
+      "experiment_id": "exp_mist_ramp_curing",
+      "layer_id": "curing_humidity_layer",
+      "mutex_domain": "ash_moisture_mutex",
+      "priority": 60,
+      "bucket_start": 0,
+      "bucket_end": 600,
+      "allowed_woods": ["paulownia", "fir"],
+      "allowed_ash": ["deer_antler", "ceramic"],
+      "arms": {
+        "control": {"ratio": 0.5, "recipe": "steady_72_rh"},
+        "treatment_ramp": {"ratio": 0.5, "recipe": "ramp_68_to_78_rh"}
+      }
+    },
+    {
+      "experiment_id": "exp_ten_coat_thin_buff",
+      "layer_id": "urushi_coat_layer",
+      "mutex_domain": "coat_finish_mutex",
+      "priority": 80,
+      "bucket_start": 100,
+      "bucket_end": 800,
+      "allowed_woods": ["paulownia", "fir"],
+      "allowed_ash": ["deer_antler", "ceramic"],
+      "arms": {
+        "control": {"ratio": 0.5, "recipe": "standard_4_coat"},
+        "treatment_thin": {"ratio": 0.5, "recipe": "thin_7_coat_water_buff"}
+      }
+    }
+  ],
+  "guardrail_policy": {
+    "window_start_utc": "2025-01-01T00:00:00Z",
+    "window_end_utc": "2028-12-31T23:59:59Z",
+    "max_crack_rate": 0.045,
+    "max_peel_rate": 0.030,
+    "srm_alpha": 0.001,
+    "min_observations": 20,
+    "z_alert_threshold": 3.0
+  }
+}

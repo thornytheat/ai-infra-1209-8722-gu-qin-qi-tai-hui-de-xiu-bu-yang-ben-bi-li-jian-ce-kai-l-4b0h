@@ -1,0 +1,36 @@
+{
+  "observation_batches": [
+    {
+      "batch_id": "batch_healthy_june",
+      "experiment_id": "exp_antler_graded_sieve",
+      "timestamp_utc": "2026-06-15T12:00:00Z",
+      "observed_arm_counts": {
+        "control": 124,
+        "treatment_graded": 126
+      },
+      "target_arm_ratios": {
+        "control": 0.5,
+        "treatment_graded": 0.5
+      },
+      "crack_observations": [0.012, 0.015, 0.011, 0.014, 0.013, 0.016, 0.010, 0.015, 0.012, 0.014],
+      "peel_observations": [0.004, 0.006, 0.005, 0.004, 0.007, 0.005, 0.003, 0.006, 0.005, 0.004],
+      "total_zithers": 250
+    },
+    {
+      "batch_id": "batch_crack_surge_alert",
+      "experiment_id": "exp_antler_graded_sieve",
+      "timestamp_utc": "2026-06-16T04:00:00Z",
+      "observed_arm_counts": {
+        "control": 180,
+        "treatment_graded": 70
+      },
+      "target_arm_ratios": {
+        "control": 0.5,
+        "treatment_graded": 0.5
+      },
+      "crack_observations": [0.068, 0.075, 0.082, 0.064, 0.071, 0.079, 0.085, 0.069, 0.077, 0.081],
+      "peel_observations": [0.041, 0.048, 0.052, 0.039, 0.045, 0.047, 0.050, 0.044, 0.046, 0.049],
+      "total_zithers": 250
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "dirty_requests": [
+    {
+      "zither_id": "\ufeffQIN-\u200bDIRTY-００１🪵",
+      "soundboard_wood": "老桐木\u200c",
+      "ash_ground": "鹿角霜\u200b",
+      "curing_humidity_rh": "７４．５％",
+      "urushi_coats": "５道",
+      "routing_key": "\ufeffkey_\u200b００１_workshop",
+      "timestamp_utc": "2026-06-15T16:30:00+08:00",
+      "candidate_logits": {
+        "ART_SHEN_ANTLER": 500.0,
+        "ART_ZHOU_THIN_BUFF": 499.2,
+        "TRAD_DEER_ANTLER_BASELINE": -500.0
+      }
+    },
+    {
+      "zither_id": "QIN-OOD-EXTREME-RH",
+      "soundboard_wood": "fir",
+      "ash_ground": "ceramic",
+      "curing_humidity_rh": 96.5,
+      "urushi_coats": 2,
+      "routing_key": "qin_ood_extreme_rh",
+      "timestamp_utc": "2026-06-15T10:00:00Z",
+      "candidate_logits": {
+        "ART_LU_CERAMIC_SEAL": 0.12,
+        "ART_ZHOU_THIN_BUFF": 0.05,
+        "TRAD_DEER_ANTLER_BASELINE": -0.10
+      }
+    }
+  ],
+  "degenerate_probe_slices": [
+    {
+      "slice_id": "slice_empty_relevant",
+      "relevant_artisans": [],
+      "predicted_artisans": ["ART_SHEN_ANTLER", "ART_ZHOU_THIN_BUFF"],
+      "outcome_labels": {"ART_SHEN_ANTLER": 0, "ART_ZHOU_THIN_BUFF": 0},
+      "uplift_scores": {"ART_SHEN_ANTLER": 0.02, "ART_ZHOU_THIN_BUFF": 0.01}
+    },
+    {
+      "slice_id": "slice_empty_predictions",
+      "relevant_artisans": ["ART_SHEN_ANTLER"],
+      "predicted_artisans": [],
+      "outcome_labels": {},
+      "uplift_scores": {}
+    },
+    {
+      "slice_id": "slice_all_negative_bucket",
+      "relevant_artisans": ["ART_GU_FIR_URUSHI"],
+      "predicted_artisans": ["ART_LU_CERAMIC_SEAL", "ART_ZHOU_THIN_BUFF"],
+      "outcome_labels": {"ART_LU_CERAMIC_SEAL": 0, "ART_ZHOU_THIN_BUFF": 0},
+      "uplift_scores": {"ART_LU_CERAMIC_SEAL": -0.04, "ART_ZHOU_THIN_BUFF": -0.02}
+    }
+  ]
+}
