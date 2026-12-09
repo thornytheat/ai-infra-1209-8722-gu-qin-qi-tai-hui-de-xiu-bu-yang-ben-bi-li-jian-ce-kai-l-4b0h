@@ -268,6 +268,146 @@ class TestEndToEnd(unittest.TestCase):
                 httpd.server_close()
                 disp.close()
 
+    def test_halt_docket_executes_and_restores_through_dispatcher(self) -> None:
+        sample = json.loads(
+            (REPO_ROOT / "sample_data" / "halt_docket_sample.json").read_text(encoding="utf-8")
+        )
+        healthy = {
+            "zither_id": "QIN-HALT-001",
+            "soundboard_wood": "paulownia",
+            "ash_ground": "deer_antler",
+            "curing_humidity_rh": 73.0,
+            "urushi_coats": 5,
+            "routing_key": "qin_e2e_alpha",
+            "timestamp_utc": "2026-06-16T08:00:00Z",
+            "candidate_logits": {
+                "ART_SHEN_ANTLER": 5.6,
+                "TRAD_DEER_ANTLER_BASELINE": 1.2,
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            disp = GuqinLacquerDispatcher(
+                db_path=Path(tmp_dir) / "halt.sqlite",
+                config_dir=REPO_ROOT / "configs",
+            )
+            try:
+                pre = disp.dispatch_request(healthy)
+                self.assertFalse(pre["breaker_fallback"])
+
+                # Supplements arrive out of order; a retry applies exactly once.
+                first = disp.submit_workshop_report(sample["reports"][0])
+                self.assertTrue(first["applied"])
+                retry = disp.submit_workshop_report(sample["reports"][0])
+                self.assertFalse(retry["applied"])
+                self.assertTrue(retry["duplicate_ignored"])
+                for item in sample["reports"][1:]:
+                    disp.submit_workshop_report(item)
+
+                docket = disp.halt_docket(executable_only=True)
+                self.assertEqual(len(docket["entries"]), 1)
+                self.assertEqual(
+                    docket["entries"][0]["experiment_id"], "exp_antler_graded_sieve"
+                )
+                self.assertTrue(docket["entries"][0]["executable_now"])
+
+                ex = disp.execute_halt(
+                    "exp_antler_graded_sieve", "2026-06-16T06:00:00Z"
+                )
+                self.assertTrue(ex["executed"])
+                self.assertEqual(ex["verdict"]["state"], "HALTED")
+                post = disp.dispatch_request(healthy)
+                self.assertTrue(post["breaker_fallback"])
+                self.assertEqual(post["final_artisan_id"], "TRAD_DEER_ANTLER_BASELINE")
+                self.assertTrue(
+                    any("HALT_DOCKET_EXECUTED" in r for r in post["halted_reasons"])
+                )
+
+                # Retract every still-alerting report -> falsely halted experiment restores.
+                for item in sample["reports"]:
+                    disp.retract_workshop_report(
+                        "exp_antler_graded_sieve", item["report_id"], "2026-06-16T07:00:00Z"
+                    )
+                self.assertFalse(disp.halt_adjudicator.is_experiment_halted(
+                    "exp_antler_graded_sieve"))
+                post_rb = disp.dispatch_request(healthy)
+                self.assertFalse(post_rb["breaker_fallback"])
+                self.assertEqual(post_rb["final_artisan_id"], "ART_SHEN_ANTLER")
+                self.assertTrue(disp.ledger.verify_chain().valid)
+            finally:
+                disp.close()
+
+    def test_halt_docket_endpoints_roundtrip_over_http(self) -> None:
+        sample = json.loads(
+            (REPO_ROOT / "sample_data" / "halt_docket_sample.json").read_text(encoding="utf-8")
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            httpd, disp = create_server(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(tmp_dir) / "halt_http.sqlite"),
+                config_dir=str(REPO_ROOT / "configs"),
+            )
+            port = httpd.server_address[1]
+            thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+
+            def req_json(method: str, path: str, body: dict | None = None):
+                data = None if body is None else json.dumps(body).encode("utf-8")
+                req = urllib.request.Request(
+                    f"{base}{path}", data=data, method=method,
+                    headers={"Content-Type": "application/json"} if data else {},
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        return resp.status, json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as err:
+                    return err.code, json.loads(err.read().decode("utf-8"))
+
+            try:
+                for item in sample["reports"]:
+                    st, res = req_json("POST", "/api/guqin/halt/report", item)
+                    self.assertEqual(st, 200)
+                    self.assertTrue(res["applied"])
+
+                st, docket = req_json("GET", "/api/guqin/halt/docket?executable_only=1")
+                self.assertEqual(st, 200)
+                self.assertEqual(len(docket["entries"]), 1)
+
+                st, ex = req_json(
+                    "POST",
+                    "/api/guqin/halt/execute",
+                    {
+                        "experiment_id": "exp_antler_graded_sieve",
+                        "timestamp_utc": "2026-06-16T06:00:00Z",
+                    },
+                )
+                self.assertEqual(st, 200)
+                self.assertTrue(ex["executed"])
+
+                st, streamed = req_json(
+                    "POST",
+                    "/api/guqin/halt/verify",
+                    {
+                        "experiment_id": "exp_antler_graded_sieve",
+                        "dockets": sample["reports"],
+                        "chunk_size": 2,
+                    },
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(streamed["mode"], "stream")
+                self.assertEqual(streamed["total_dockets"], 3)
+
+                st, routes = req_json("GET", "/routes")
+                self.assertGreaterEqual(len(routes["routes"]), 14)
+
+                st, ledger_doc = req_json("GET", "/api/guqin/ledger")
+                self.assertTrue(ledger_doc["chain_verification"]["valid"])
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+                disp.close()
+
     def test_dirty_batch_sample_file_runs_cleanly_end_to_end(self) -> None:
         dirty_path = REPO_ROOT / "sample_data" / "degraded_dirty_zither_batch.json"
         dirty_data = json.loads(dirty_path.read_text(encoding="utf-8"))

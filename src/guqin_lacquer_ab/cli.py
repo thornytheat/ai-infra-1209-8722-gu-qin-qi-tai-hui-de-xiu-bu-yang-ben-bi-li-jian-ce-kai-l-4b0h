@@ -192,6 +192,61 @@ def _cmd_probe(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_halt(args: argparse.Namespace) -> int:
+    dispatcher = GuqinLacquerDispatcher(db_path=args.db_path, config_dir=args.config_dir)
+    try:
+        if args.action == "docket":
+            _print_json(dispatcher.halt_docket(executable_only=args.executable_only))
+        elif args.action == "report":
+            if not args.input:
+                raise ValueError("halt report requires --input <docket-file>")
+            payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+            reports = (
+                payload["reports"]
+                if isinstance(payload, dict) and "reports" in payload
+                else payload
+            )
+            if not isinstance(reports, list):
+                reports = [reports]
+            results = [dispatcher.submit_workshop_report(item) for item in reports]
+            _print_json({"results": results})
+        elif args.action == "retract":
+            if not args.experiment_id or not args.report_id:
+                raise ValueError("halt retract requires --experiment-id and --report-id")
+            _print_json(
+                dispatcher.retract_workshop_report(
+                    args.experiment_id,
+                    args.report_id,
+                    args.timestamp_utc,
+                    args.operator,
+                )
+            )
+        elif args.action == "execute":
+            if not args.experiment_id or not args.timestamp_utc:
+                raise ValueError("halt execute requires --experiment-id and --timestamp-utc")
+            _print_json(
+                dispatcher.execute_halt(
+                    args.experiment_id, args.timestamp_utc, args.operator
+                )
+            )
+        elif args.action == "verify":
+            if not args.experiment_id or not args.input:
+                raise ValueError("halt verify requires --experiment-id and --input <file>")
+            payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+            dockets = (
+                payload["dockets"]
+                if isinstance(payload, dict) and "dockets" in payload
+                else payload
+            )
+            chunk_size = args.chunk_size if args.chunk_size > 0 else None
+            _print_json(
+                dispatcher.verify_halt_dockets(args.experiment_id, dockets, chunk_size)
+            )
+    finally:
+        dispatcher.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="guqin-lacquer-ab",
@@ -219,6 +274,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_probe.add_argument("--input", required=True, help="JSON file with slices")
     p_probe.add_argument("--k", type=int, default=3)
 
+    p_halt = sub.add_parser(
+        "halt", help="Halt-adjudication docket: review, execute, retract, and verify"
+    )
+    p_halt.add_argument(
+        "action", choices=["docket", "report", "retract", "execute", "verify"]
+    )
+    p_halt.add_argument("--input", default=None, help="JSON file for report/verify")
+    p_halt.add_argument("--experiment-id", default=None)
+    p_halt.add_argument("--report-id", default=None)
+    p_halt.add_argument("--timestamp-utc", default=None)
+    p_halt.add_argument("--operator", default="unspecified")
+    p_halt.add_argument("--executable-only", action="store_true")
+    p_halt.add_argument(
+        "--chunk-size",
+        type=int,
+        default=256,
+        help="0 or negative selects materialised whole-batch verification",
+    )
+
     return parser
 
 
@@ -235,6 +309,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_registry(args)
     if args.command == "probe":
         return _cmd_probe(args)
+    if args.command == "halt":
+        return _cmd_halt(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

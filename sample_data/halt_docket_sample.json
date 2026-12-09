@@ -1,0 +1,68 @@
+{
+  "docket_scenario": "out_of_order_split_reports",
+  "reports": [
+    {
+      "report_id": "R-NANPING-1",
+      "idempotency_key": "ik-nanping-1",
+      "experiment_id": "exp_antler_graded_sieve",
+      "workshop_id": "WS_NANPING",
+      "timestamp_utc": "2026-06-16T05:10:00Z",
+      "observed_arm_counts": {
+        "control": 20,
+        "treatment_graded": 20
+      },
+      "crack_observations": [
+        0.079,
+        0.077,
+        0.085,
+        0.069
+      ],
+      "peel_observations": [
+        0.046,
+        0.049
+      ]
+    },
+    {
+      "report_id": "R-XICHENG-1",
+      "idempotency_key": "ik-xicheng-1",
+      "experiment_id": "exp_antler_graded_sieve",
+      "workshop_id": "WS_XICHENG",
+      "timestamp_utc": "2026-06-16T03:40:00Z",
+      "observed_arm_counts": {
+        "control": 45,
+        "treatment_graded": 25
+      },
+      "crack_observations": [
+        0.064,
+        0.071,
+        0.068
+      ],
+      "peel_observations": [
+        0.041,
+        0.045,
+        0.047
+      ]
+    },
+    {
+      "report_id": "R-DONGSHAN-1",
+      "idempotency_key": "ik-dongshan-1",
+      "experiment_id": "exp_antler_graded_sieve",
+      "workshop_id": "WS_DONGSHAN",
+      "timestamp_utc": "2026-06-16T04:05:00Z",
+      "observed_arm_counts": {
+        "control": 60,
+        "treatment_graded": 15
+      },
+      "crack_observations": [
+        0.075,
+        0.082,
+        0.081
+      ],
+      "peel_observations": [
+        0.048,
+        0.052,
+        0.044
+      ]
+    }
+  ]
+}

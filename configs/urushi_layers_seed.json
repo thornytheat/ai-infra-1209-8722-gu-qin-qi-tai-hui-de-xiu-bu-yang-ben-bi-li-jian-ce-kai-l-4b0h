@@ -86,5 +86,20 @@
     "srm_alpha": 0.001,
     "min_observations": 20,
     "z_alert_threshold": 3.0
-  }
+  },
+  "halt_cohorts": [
+    {
+      "experiment_id": "exp_antler_graded_sieve",
+      "workshops": ["WS_DONGSHAN", "WS_XICHENG", "WS_NANPING", "WS_BEIGUAN"],
+      "policy": {
+        "target_arm_ratios": {"control": 0.5, "treatment_graded": 0.5},
+        "max_crack_rate": 0.045,
+        "max_peel_rate": 0.030,
+        "srm_alpha": 0.001,
+        "min_observations": 20,
+        "expected_total_zithers": 250,
+        "urgent_breach_multiplier": 2.0
+      }
+    }
+  ]
 }

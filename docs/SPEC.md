@@ -77,3 +77,74 @@ $$\chi^2 = \sum_{i=1}^{k} \frac{(O_i - E_i)^2}{E_i}, \quad E_i = N \cdot r_i$$
 | `POST` | `/api/guqin/guardrail/check` | 执行 SRM 与开裂/起翘率护栏检查并按需自动熔断 |
 | `GET` | `/api/guqin/ledger` | 读取台账记录并校验哈希链完整性 |
 | `POST` | `/api/guqin/probe` | 执行分片评测探针 |
+
+## 6. 停试裁决台（Halt Adjudication Docket）
+
+各工坊以乱序、分批方式补报同一轮实验的观测；裁决台把多份补报合并成一份**整批口径**的样本，
+而不是按"最后一份报告"或"单工坊报告"判定。新增子包 `halt_adjudication`。
+
+### 6.1 报告与合并口径
+
+`POST /api/guqin/halt/report` 提交单份工坊补报：
+
+| 字段 | 类型 | 规则 |
+|---|---|---|
+| `report_id` | `str` | 实验内唯一；重复 ID 但载荷不同 -> `DUPLICATE_REPORT_ID` |
+| `idempotency_key` | `str` | 并发超时重试的幂等键；同键同载荷只生效一次，同键异载荷 -> `IDEMPOTENCY_KEY_REUSE` |
+| `experiment_id` | `str` | 必须已注册停试队列（`halt_cohorts`） |
+| `workshop_id` | `str` | 必须在队列 `workshops` 名录内，否则 `WORKSHOP_NOT_IN_ROSTER` |
+| `timestamp_utc` | `str` | 必须含显式时区，折算为 UTC `...Z` |
+| `observed_arm_counts` | `dict[str,int]` | 非负整数，合计 > 0 |
+| `crack_observations` / `peel_observations` | `list[float]` | 有限数值，可为空 |
+
+合并使用与到达顺序、批次切分无关的充分统计量（臂计数求和 + Welford `n/mean/m2` 并行合并），
+因此任意乱序分批补报的结论与整批核验一致；同一幂等键重复提交恰好计入一次。
+
+### 6.2 停试状态机
+
+| 状态 | 含义 | `executable_now` |
+|---|---|---|
+| `EXECUTE_HALT` | 已有停试依据且可立即执行 | `true` |
+| `HALTED` | 停试已执行，仍在持续告警 | `false` |
+| `DEFER_PENDING_REPORTS` | 有裂警但仍有工坊未报、且按良性收尾不确定性会稀释，暂缓 | `false` |
+| `INSUFFICIENT_SAMPLES` | 有效样本不足 `min_observations` | `false` |
+| `KEEP_RUNNING` | 无停试依据（或复检撤回误报后恢复） | `false` |
+
+- **裂警判据**：合并后开裂均值 > `max_crack_rate`、起翘均值 > `max_peel_rate`，或合并 SRM `p < srm_alpha`。
+- **良性收尾（benign completion）**：`expected_total_zithers` 与实际已报琴数的差额视为"未报工坊只会补报健康琴"，
+  与实测率按琴数比例稀释；仅当稀释后裂警依然成立（或 SRM 稀释后仍显著）才允许在工坊未齐时提前停试。
+  这避免"等齐耽误成片开裂"，也避免"局部偏斜误停健康试验"。
+- **紧急例外**：实测率超过阈值的 `urgent_breach_multiplier` 倍，或 SRM `p < alpha * 1e-3`，视为成片开裂，立即执行、不等待。
+- **复检撤回**：`POST /api/guqin/halt/retract` 撤回错报后重新合并——
+  - 撤回后仍有裂警 -> 保持 `HALTED`（继续停）；
+  - 撤回后无裂警但有其余有效样本 -> 恢复 `KEEP_RUNNING`（`restored=true`）；
+  - 撤回后已无任何有效报告 -> 恢复 `KEEP_RUNNING`（`NO_ACTIVE_REPORTS`），不空数据悬停。
+- **执行幂等**：`POST /api/guqin/halt/execute` 仅当 `executable_now` 时置停；重复执行返回
+  `executed=false, already_executed=true`，不重复生效。已执行停试会抑制 `dispatch` 中对应实验的层槽位。
+
+### 6.3 可复查裁决单
+
+每份裁决单含 `adjudication_id`（对政策、状态、停/缓理由、活动与撤回报告、合并统计量、
+SRM p 值的规范化 JSON 取 SHA-256 前 16 位），与报告到达顺序无关，同事实复算一致。
+`GET /api/guqin/halt/docket?executable_only=1` 按"可立即执行优先、再按告警强度"排序，
+便于只派发当前可执行的停试。所有上报/撤回/执行/核验事件同时写入 SHA-256 哈希链台账。
+
+### 6.4 十万张验琴单分批核验的内存上界
+
+`POST /api/guqin/halt/verify` 提供 `chunk_size` 时分块流式核验：
+逐块解析并折叠进可合并的 Welford 累加器后丢弃该块，仅保留 64 位幂等摘要集合，
+结果与一次性整批回放（`chunk_size` 省略）逐字段一致。要求：
+
+$$\text{峰值内存}_{\text{流式}} < 0.8 \times \text{峰值内存}_{\text{整批回放}}$$
+
+参考实现实测十万单约为整批回放的 `0.16` 倍（`tests/test_halt_adjudication.py` 以 `tracemalloc` 断言 `< 80%`）。
+
+### 6.5 HTTP 端点
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `POST` | `/api/guqin/halt/report` | 幂等提交工坊补报并返回裁决单 |
+| `POST` | `/api/guqin/halt/retract` | 撤回错报并复检 |
+| `POST` | `/api/guqin/halt/execute` | 仅执行当前可执行的停试 |
+| `GET` | `/api/guqin/halt/docket` | 可复查裁决台（可执行优先排序） |
+| `POST` | `/api/guqin/halt/verify` | 十万级验琴单有界内存核验 |

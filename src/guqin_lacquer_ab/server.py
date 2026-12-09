@@ -26,6 +26,11 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/guqin/experiments/rollback", "summary": "Optimistic-lock rollback to target version"},
     {"method": "POST", "path": "/api/guqin/dispatch", "summary": "Orthogonal A/B dispatch and artisan recommendation"},
     {"method": "POST", "path": "/api/guqin/guardrail/check", "summary": "SRM + crack/peel guardrail evaluation and auto-trip"},
+    {"method": "POST", "path": "/api/guqin/halt/report", "summary": "Submit an idempotent workshop batch report to the halt docket"},
+    {"method": "POST", "path": "/api/guqin/halt/retract", "summary": "Retract a mistaken report and re-adjudicate (restores false halts)"},
+    {"method": "POST", "path": "/api/guqin/halt/execute", "summary": "Execute a halt only if the docket adjudicates it executable now"},
+    {"method": "GET", "path": "/api/guqin/halt/docket", "summary": "Reviewable halt docket ordered with executable-first entries"},
+    {"method": "POST", "path": "/api/guqin/halt/verify", "summary": "Verify a large docket batch with bounded-memory streaming"},
     {"method": "GET", "path": "/api/guqin/ledger", "summary": "SHA-256 hash-chain audit ledger and verification"},
     {"method": "POST", "path": "/api/guqin/probe", "summary": "Offline uplift and guardrail slice evaluation"},
 ]
@@ -112,6 +117,16 @@ def make_handler(dispatcher: GuqinLacquerDispatcher) -> type[BaseHTTPRequestHand
                     limit_str = query.get("limit", [None])[0]
                     limit = int(limit_str) if limit_str is not None else None
                     self._send_json(HTTPStatus.OK, dispatcher.ledger_snapshot(limit=limit))
+                elif path == "/api/guqin/halt/docket":
+                    exec_only = query.get("executable_only", ["0"])[0].lower() in {
+                        "1",
+                        "true",
+                        "yes",
+                    }
+                    self._send_json(
+                        HTTPStatus.OK,
+                        dispatcher.halt_docket(executable_only=exec_only),
+                    )
                 else:
                     self._send_json(
                         HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND", "path": path}
@@ -145,6 +160,31 @@ def make_handler(dispatcher: GuqinLacquerDispatcher) -> type[BaseHTTPRequestHand
                     slices = body.get("slices", [])
                     k = int(body.get("k", 3))
                     res = dispatcher.run_probe(slices, k=k)
+                    self._send_json(HTTPStatus.OK, res)
+                elif path == "/api/guqin/halt/report":
+                    res = dispatcher.submit_workshop_report(body)
+                    self._send_json(HTTPStatus.OK, res)
+                elif path == "/api/guqin/halt/retract":
+                    exp = str(body["experiment_id"])
+                    rid = str(body["report_id"])
+                    ts = body.get("timestamp_utc")
+                    operator = str(body.get("operator", "unspecified"))
+                    res = dispatcher.retract_workshop_report(exp, rid, ts, operator)
+                    self._send_json(HTTPStatus.OK, res)
+                elif path == "/api/guqin/halt/execute":
+                    exp = str(body["experiment_id"])
+                    ts = str(body["timestamp_utc"])
+                    operator = str(body.get("operator", "unspecified"))
+                    res = dispatcher.execute_halt(exp, ts, operator)
+                    self._send_json(HTTPStatus.OK, res)
+                elif path == "/api/guqin/halt/verify":
+                    exp = str(body["experiment_id"])
+                    dockets = body.get("dockets", [])
+                    if not isinstance(dockets, list):
+                        raise ValueError("'dockets' must be a list")
+                    chunk_raw = body.get("chunk_size")
+                    chunk_size = None if chunk_raw is None else int(chunk_raw)
+                    res = dispatcher.verify_halt_dockets(exp, dockets, chunk_size)
                     self._send_json(HTTPStatus.OK, res)
                 else:
                     self._send_json(

@@ -8,6 +8,7 @@ from typing import Any
 from .crackle_srm_watchdog import CrackleSrmWatchdogService
 from .guqin_ab_ledger import GuqinAbLedgerService
 from .guqin_uplift_eval import GuqinUpliftEvalService
+from .halt_adjudication import HaltAdjudicationService
 from .lacquer_exp_registry import LacquerExpRegistryService
 from .lacquer_wal_db import LacquerWalStore
 from .peel_fault_breaker import GuardrailCheckInput, PeelFaultBreakerService
@@ -65,9 +66,11 @@ class GuqinLacquerDispatcher:
         self.probe = ZitherAbProbeService()
 
         self.registry = LacquerExpRegistryService(self.store, suite_id=suite_id)
+        self.halt_adjudicator = HaltAdjudicationService()
         self.registry.register_subscriber("urushi_ortho_matrix", self.ortho_matrix)
         self.registry.register_subscriber("peel_fault_breaker", self.breaker)
         self.registry.register_subscriber("guqin_ab_ledger", self.ledger)
+        self.registry.register_subscriber("halt_adjudication", self.halt_adjudicator)
 
     def health_status(self) -> dict[str, Any]:
         active = self.registry.get_active_record()
@@ -79,6 +82,7 @@ class GuqinLacquerDispatcher:
             "storage_mode": self.store.storage_mode,
             "breaker_tripped": self.breaker.is_globally_tripped or active.breaker_tripped,
             "subscribers": list(self.registry.registered_subscribers()),
+            "halt_adjudication": self.halt_adjudicator.cache_diagnostics(),
         }
 
     def experiments_overview(self) -> dict[str, Any]:
@@ -92,6 +96,7 @@ class GuqinLacquerDispatcher:
                 "urushi_ortho_matrix": self.ortho_matrix.cache_diagnostics(),
                 "peel_fault_breaker": self.breaker.cache_diagnostics(),
                 "guqin_ab_ledger": self.ledger.cache_diagnostics(),
+                "halt_adjudication": self.halt_adjudicator.cache_diagnostics(),
             },
         }
 
@@ -109,8 +114,14 @@ class GuqinLacquerDispatcher:
             halted, fallback_craft = self.breaker.is_experiment_halted(
                 slot.experiment_id, norm_req.timestamp_utc
             )
-            if halted:
-                halted_reasons.append(f"{slot.experiment_id}->fallback:{fallback_craft}")
+            docket_halted = self.halt_adjudicator.is_experiment_halted(slot.experiment_id)
+            if halted or docket_halted:
+                reason = (
+                    f"{slot.experiment_id}->fallback:{fallback_craft}"
+                    if halted
+                    else f"{slot.experiment_id}->fallback:HALT_DOCKET_EXECUTED"
+                )
+                halted_reasons.append(reason)
             else:
                 active_allocations.append(slot.to_dict())
 
@@ -253,6 +264,125 @@ class GuqinLacquerDispatcher:
 
     def run_probe(self, slices: list[dict[str, Any]], k: int = 3) -> dict[str, Any]:
         return self.probe.evaluate_suite(slices, k=k).to_dict()
+
+    # --------------------------------------------------------- halt adjudication
+
+    def submit_workshop_report(self, payload: dict[str, Any]) -> dict[str, Any]:
+        receipt = self.halt_adjudicator.submit_report(payload)
+        entry = self.ledger.append_entry(
+            event_type="HALT_REPORT_SUBMITTED",
+            payload={
+                "experiment_id": payload.get("experiment_id"),
+                "report_id": payload.get("report_id"),
+                "workshop_id": payload.get("workshop_id"),
+                "applied": receipt.applied,
+                "duplicate_ignored": receipt.duplicate_ignored,
+                "verdict_state": receipt.verdict.state,
+                "adjudication_id": receipt.verdict.adjudication_id,
+            },
+            timestamp_utc=receipt.verdict.checked_at_utc or None,
+        )
+        body = receipt.to_dict()
+        body["ledger_entry_hash"] = entry.entry_hash
+        body["ledger_seq"] = entry.seq
+        return body
+
+    def retract_workshop_report(
+        self,
+        experiment_id: str,
+        report_id: str,
+        timestamp_utc: str | None = None,
+        operator: str = "unspecified",
+    ) -> dict[str, Any]:
+        receipt = self.halt_adjudicator.retract_report(
+            experiment_id, report_id, timestamp_utc
+        )
+        entry = self.ledger.append_entry(
+            event_type="HALT_REPORT_RETRACTED",
+            payload={
+                "experiment_id": experiment_id,
+                "report_id": report_id,
+                "operator": operator,
+                "retracted": receipt.retracted,
+                "restored": receipt.restored,
+                "verdict_state": receipt.verdict.state,
+                "adjudication_id": receipt.verdict.adjudication_id,
+            },
+            timestamp_utc=timestamp_utc or receipt.verdict.checked_at_utc or None,
+        )
+        body = receipt.to_dict()
+        body["ledger_entry_hash"] = entry.entry_hash
+        body["ledger_seq"] = entry.seq
+        return body
+
+    def execute_halt(
+        self, experiment_id: str, timestamp_utc: str, operator: str = "unspecified"
+    ) -> dict[str, Any]:
+        receipt = self.halt_adjudicator.execute_halt(
+            experiment_id, timestamp_utc, operator
+        )
+        entry = self.ledger.append_entry(
+            event_type="HALT_DECISION_EXECUTED" if receipt.executed else "HALT_DECISION_DEFERRED",
+            payload={
+                "experiment_id": experiment_id,
+                "executed": receipt.executed,
+                "already_executed": receipt.already_executed,
+                "operator": operator,
+                "verdict_state": receipt.verdict.state,
+                "halt_reasons": list(receipt.verdict.halt_reasons),
+                "adjudication_id": receipt.verdict.adjudication_id,
+            },
+            timestamp_utc=timestamp_utc,
+        )
+        body = receipt.to_dict()
+        body["ledger_entry_hash"] = entry.entry_hash
+        body["ledger_seq"] = entry.seq
+        return body
+
+    def halt_docket(self, executable_only: bool = False) -> dict[str, Any]:
+        queue = self.halt_adjudicator.execution_queue()
+        if executable_only:
+            queue = [item for item in queue if item["executable_now"]]
+        return {
+            "config_hash": self.breaker.cached_config_hash,
+            "version": self.registry.get_active_record().version,
+            "executable_first": True,
+            "entries": queue,
+        }
+
+    def verify_halt_dockets(
+        self,
+        experiment_id: str,
+        dockets: list[dict[str, Any]],
+        chunk_size: int | None = None,
+    ) -> dict[str, Any]:
+        if chunk_size is None:
+            memo = self.halt_adjudicator.verify_dockets_materialized(
+                experiment_id, dockets
+            )
+        else:
+            memo = self.halt_adjudicator.verify_dockets_stream(
+                experiment_id, iter(dockets), chunk_size=chunk_size
+            )
+        entry = self.ledger.append_entry(
+            event_type="HALT_DOCKET_VERIFIED",
+            payload={
+                "experiment_id": experiment_id,
+                "total_dockets": memo.total_dockets,
+                "chunk_size": chunk_size,
+                "mode": "stream" if chunk_size is not None else "materialized",
+                "srm_srm_detected": (
+                    None if memo.srm is None else memo.srm.srm_detected
+                ),
+            },
+            timestamp_utc=None,
+        )
+        body = memo.to_dict()
+        body["mode"] = "stream" if chunk_size is not None else "materialized"
+        body["ledger_entry_hash"] = entry.entry_hash
+        body["ledger_seq"] = entry.seq
+        return body
+
 
     def close(self) -> None:
         self.store.close()
